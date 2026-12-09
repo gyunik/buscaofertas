@@ -332,6 +332,10 @@ export async function ingestMercadoLibre(
         const modelCode =
           getAttr(entry, "ALPHANUMERIC_MODEL") || getAttr(entry, "MODEL");
         const ean = getAttr(entry, "GTIN");
+        const ram = getAttr(entry, "RAM") || getAttr(entry, "RAM_MEMORY");
+        const storage = getAttr(entry, "INTERNAL_MEMORY") || getAttr(entry, "STORAGE_CAPACITY");
+        const screen = getAttr(entry, "DISPLAY_SIZE");
+        const cpu = getAttr(entry, "PROCESSOR_MODEL") || getAttr(entry, "PROCESSOR_LINE");
         const rank = bestSellerRanks.get(entry.id) ?? null;
 
         let installmentsText: string | null = null;
@@ -354,6 +358,7 @@ export async function ingestMercadoLibre(
           category,
           ean,
           modelCode,
+          specs: ram || storage || screen || cpu ? { ram, storage, screen, cpu } : null,
           price,
           originalPrice,
           discountPct,

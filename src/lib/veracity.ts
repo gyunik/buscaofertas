@@ -1,15 +1,30 @@
 import type { Client, InStatement } from "@libsql/client";
-import type { VeracityStatus } from "./constants";
+import type { CategoryId, VeracityStatus } from "./constants";
+import { areProductsCompatible, extractSpecs } from "./matcher";
 
 interface ListingRow {
   id: number;
   canonical_id: number;
   store: string;
+  brand: string;
+  category: CategoryId;
   title: string;
   price: number;
   original_price: number;
   discount_pct: number;
   url: string;
+  specs_json: string | null;
+}
+
+function parseListingSpecs(row: ListingRow): Record<string, string> {
+  if (row.specs_json) {
+    try {
+      return JSON.parse(row.specs_json) as Record<string, string>;
+    } catch {
+      // Fallback to title extraction
+    }
+  }
+  return extractSpecs(row.title, row.category).specs;
 }
 
 const VERIFIED_THRESHOLD_PCT = 5; // At least 5% cheaper than reference store price
@@ -34,11 +49,15 @@ export async function recomputeVeracity(db: Client): Promise<{
   singleStore: number;
 }> {
   const res = await db.execute(
-    `SELECT id, canonical_id, store, title, price, original_price, discount_pct, url
+    `SELECT id, canonical_id, store, brand, category, title, price, original_price, discount_pct, url, specs_json
      FROM store_listings
      WHERE canonical_id IS NOT NULL`
   );
   const rows = res.rows as unknown as ListingRow[];
+  const specsById = new Map<number, Record<string, string>>();
+  for (const row of rows) {
+    specsById.set(Number(row.id), parseListingSpecs(row));
+  }
 
   const byCanonical = new Map<number, ListingRow[]>();
   for (const row of rows) {
@@ -57,7 +76,19 @@ export async function recomputeVeracity(db: Client): Promise<{
 
   for (const group of byCanonical.values()) {
     for (const listing of group) {
-      const others = group.filter((o) => o.store !== listing.store);
+      const listingSpecs = specsById.get(Number(listing.id)) ?? {};
+      const others = group.filter((o) => {
+        if (o.store === listing.store) return false;
+        const otherSpecs = specsById.get(Number(o.id)) ?? {};
+        return areProductsCompatible(
+          listing.category,
+          listing.brand,
+          listing.title,
+          listingSpecs,
+          o.title,
+          otherSpecs
+        ).compatible;
+      });
 
       if (others.length === 0) {
         const status: VeracityStatus =

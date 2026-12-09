@@ -311,13 +311,58 @@ export function cleanEan(raw?: string | null): string | null {
   return null;
 }
 
+function mergeExplicitSpecs(
+  specs: Record<string, string>,
+  category: CategoryId,
+  explicitSpecs?: RawIngestedProduct["specs"]
+): void {
+  if (!explicitSpecs) return;
+
+  if (!specs.storage && explicitSpecs.storage) {
+    const norm = normalizeTitleText(explicitSpecs.storage, category);
+    const m = norm.match(/\b\d+(?:gb|tb)\b/);
+    if (m && STORAGE_CAPACITIES.has(m[0])) specs.storage = m[0];
+  }
+
+  if (!specs.ram && explicitSpecs.ram) {
+    const norm = normalizeTitleText(explicitSpecs.ram, category);
+    const m = norm.match(/\b\d+gb\b/);
+    if (m && (RAM_CAPACITIES.has(m[0]) || (category === "notebooks" && m[0] === "64gb"))) {
+      specs.ram = m[0];
+    }
+  }
+
+  if (!specs.screen && explicitSpecs.screen) {
+    const norm = normalizeTitleText(explicitSpecs.screen, category);
+    const explicitIn = norm.match(/\b(\d{1,2}(?:\.\d{1,2})?)in\b/);
+    if (explicitIn) {
+      specs.screen = `${explicitIn[1]}in`;
+    } else if (category === "smart-tvs") {
+      const bare = norm.match(TV_STANDARD_SIZES);
+      if (bare?.[0]) specs.screen = `${bare[0]}in`;
+    } else if (category === "notebooks") {
+      const nb = norm.match(/\b(13\.3|14|15\.6|15|16|17\.3)\b/);
+      if (nb) specs.screen = `${nb[1]}in`;
+    }
+  }
+
+  if (category === "notebooks" && !specs.cpu && explicitSpecs.cpu) {
+    const norm = normalizeTitleText(explicitSpecs.cpu, category);
+    const cpuMatch = norm.match(
+      /\b(core[3579]|ultra[579]|ryzen(?:ai)?[3579]|celeron|pentium|athlon|m[1-5])\b/
+    );
+    if (cpuMatch) specs.cpu = cpuMatch[1];
+  }
+}
+
 /**
  * Extracts normalized distinguishing tokens (storage, ram, screen size, cpu, model tokens).
  */
 export function extractSpecs(
   title: string,
   category: CategoryId,
-  modelCode?: string | null
+  modelCode?: string | null,
+  explicitSpecs?: RawIngestedProduct["specs"]
 ): { modelSignature: string; specs: Record<string, string> } {
   const normalized = normalizeTitleText(title, category);
   const specs: Record<string, string> = {};
@@ -367,6 +412,8 @@ export function extractSpecs(
     }
   }
 
+  mergeExplicitSpecs(specs, category, explicitSpecs);
+
   const tokens = normalized
     .split(/\s+/)
     .filter((t) => t.length >= 2 && !STOP_WORDS.has(t));
@@ -415,7 +462,8 @@ export function normalizeProduct(item: RawIngestedProduct): {
   const { modelSignature, specs } = extractSpecs(
     item.title,
     item.category,
-    item.modelCode
+    item.modelCode,
+    item.specs
   );
 
   const fallbackKey = `cat:${item.category}|brand:${brand.toLowerCase()}|sig:${modelSignature || item.externalId}`;
@@ -554,27 +602,42 @@ export function areProductsCompatible(
   specsB: Record<string, string>
 ): { compatible: boolean; score: number } {
   // 1. Hard spec checks
-  if (specsA.storage && specsB.storage && specsA.storage !== specsB.storage) {
-    return { compatible: false, score: 0 };
+  if (category === "celulares") {
+    if (!specsA.storage || !specsB.storage || specsA.storage !== specsB.storage) {
+      return { compatible: false, score: 0 };
+    }
+    if (!specsA.ram || !specsB.ram || specsA.ram !== specsB.ram) {
+      return { compatible: false, score: 0 };
+    }
+  } else if (category === "notebooks") {
+    if (!specsA.storage || !specsB.storage || specsA.storage !== specsB.storage) {
+      return { compatible: false, score: 0 };
+    }
+    if (!specsA.ram || !specsB.ram || specsA.ram !== specsB.ram) {
+      return { compatible: false, score: 0 };
+    }
+    if (!specsA.cpu || !specsB.cpu || specsA.cpu !== specsB.cpu) {
+      return { compatible: false, score: 0 };
+    }
+    if (specsA.screen && specsB.screen) {
+      const diff = Math.abs(parseFloat(specsA.screen) - parseFloat(specsB.screen));
+      if (diff >= 0.8) return { compatible: false, score: 0 };
+    }
+  } else {
+    if (specsA.storage && specsB.storage && specsA.storage !== specsB.storage) {
+      return { compatible: false, score: 0 };
+    }
+    if (specsA.ram && specsB.ram && specsA.ram !== specsB.ram) {
+      return { compatible: false, score: 0 };
+    }
   }
-  if (specsA.ram && specsB.ram && specsA.ram !== specsB.ram) {
-    return { compatible: false, score: 0 };
-  }
+
   if (category === "smart-tvs") {
     if (specsA.screen && specsB.screen && specsA.screen !== specsB.screen) {
       return { compatible: false, score: 0 };
     }
     if ((specsA.screen && !specsB.screen) || (!specsA.screen && specsB.screen)) {
       return { compatible: false, score: 0 };
-    }
-  }
-  if (category === "notebooks") {
-    if (specsA.cpu && specsB.cpu && specsA.cpu !== specsB.cpu) {
-      return { compatible: false, score: 0 };
-    }
-    if (specsA.screen && specsB.screen) {
-      const diff = Math.abs(parseFloat(specsA.screen) - parseFloat(specsB.screen));
-      if (diff >= 0.8) return { compatible: false, score: 0 };
     }
   }
 
@@ -721,6 +784,7 @@ const UPSERT_CANONICAL_SQL = `
   ON CONFLICT(canonical_key) DO UPDATE SET
     ean = COALESCE(canonical_products.ean, excluded.ean),
     model_code = COALESCE(canonical_products.model_code, excluded.model_code),
+    specs_json = COALESCE(excluded.specs_json, canonical_products.specs_json),
     image_url = COALESCE(canonical_products.image_url, excluded.image_url),
     updated_at = excluded.updated_at
 `;

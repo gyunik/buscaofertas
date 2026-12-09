@@ -41,6 +41,7 @@ CREATE TABLE IF NOT EXISTS store_listings (
   reference_price INTEGER,
   reference_url TEXT,
   reference_title TEXT,
+  specs_json TEXT,
   last_seen_at TEXT NOT NULL,
   UNIQUE(store, external_id)
 );

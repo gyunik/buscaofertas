@@ -1,3 +1,4 @@
+import type { InStatement } from "@libsql/client";
 import { getDb } from "@/db";
 import { ingestFravega } from "@/ingestors/fravega";
 import { ingestMercadoLibre } from "@/ingestors/mercadolibre";
@@ -5,7 +6,7 @@ import { ingestOnCity } from "@/ingestors/oncity";
 import { ingestVtexCatalogStore, VTEX_CATALOG_STORES } from "@/ingestors/vtex";
 import type { IngestResult, RawIngestedProduct } from "@/ingestors/types";
 import type { CategoryId, StoreId } from "./constants";
-import { normalizeProduct, resolveCanonicalId } from "./matcher";
+import { areProductsCompatible, normalizeProduct } from "./matcher";
 import { recomputeVeracity } from "./veracity";
 
 export interface SyncOptions {
@@ -29,12 +30,23 @@ export interface SyncSummary {
   warnings: string[];
 }
 
+const UPSERT_CANONICAL_SQL = `
+  INSERT INTO canonical_products (canonical_key, ean, brand, category, title, model_code, specs_json, image_url, updated_at)
+  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+  ON CONFLICT(canonical_key) DO UPDATE SET
+    ean = COALESCE(canonical_products.ean, excluded.ean),
+    model_code = COALESCE(canonical_products.model_code, excluded.model_code),
+    specs_json = COALESCE(excluded.specs_json, canonical_products.specs_json),
+    image_url = COALESCE(canonical_products.image_url, excluded.image_url),
+    updated_at = excluded.updated_at
+`;
+
 const UPSERT_LISTING_SQL = `
   INSERT INTO store_listings (
     canonical_id, store, external_id, title, brand, category, ean, model_code,
     price, original_price, discount_pct, installments_text, installments_count,
-    url, image_url, in_stock, is_best_seller, best_seller_rank, last_seen_at
-  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    url, image_url, in_stock, is_best_seller, best_seller_rank, specs_json, last_seen_at
+  ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   ON CONFLICT(store, external_id) DO UPDATE SET
     canonical_id = excluded.canonical_id,
     title = excluded.title,
@@ -52,17 +64,45 @@ const UPSERT_LISTING_SQL = `
     in_stock = excluded.in_stock,
     is_best_seller = excluded.is_best_seller,
     best_seller_rank = excluded.best_seller_rank,
+    specs_json = excluded.specs_json,
     last_seen_at = excluded.last_seen_at
 `;
 
-const GET_LISTING_ID_SQL =
-  "SELECT id FROM store_listings WHERE store = ? AND external_id = ?";
-
-const GET_LAST_HISTORY_SQL =
-  "SELECT price, original_price FROM price_history WHERE listing_id = ? ORDER BY id DESC LIMIT 1";
-
 const INSERT_HISTORY_SQL =
   "INSERT INTO price_history (listing_id, price, original_price, discount_pct, recorded_at) VALUES (?, ?, ?, ?, ?)";
+
+const BATCH_SIZE = 100;
+
+async function runBatchedWrites(
+  db: Awaited<ReturnType<typeof getDb>>,
+  stmts: InStatement[]
+): Promise<void> {
+  for (let i = 0; i < stmts.length; i += BATCH_SIZE) {
+    await db.batch(stmts.slice(i, i + BATCH_SIZE), "write");
+  }
+}
+
+interface CanonicalMem {
+  id: number | null;
+  key: string;
+  ean: string | null;
+  brand: string;
+  category: CategoryId;
+  title: string;
+  modelCode: string | null;
+  specsJson: string;
+  specs: Record<string, string>;
+  imageUrl: string | null;
+}
+
+function parseSpecsSafe(raw: string | null): Record<string, string> {
+  if (!raw) return {};
+  try {
+    return JSON.parse(raw) as Record<string, string>;
+  } catch {
+    return {};
+  }
+}
 
 /**
  * Runs ingestion across selected stores, normalizes & matches canonical products,
@@ -121,27 +161,206 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncSummary> {
   const now = new Date().toISOString();
   // Process EAN-bearing items before fuzzy-only items so canonical products are anchored by EAN first
   allItems.sort((a, b) => (a.ean ? 0 : 1) - (b.ean ? 0 : 1));
-  const tx = await db.transaction("write");
 
   try {
+    const [canonRes, lastPriceRes] = await Promise.all([
+      db.execute(
+        "SELECT id, canonical_key, ean, brand, category, title, model_code, specs_json, image_url FROM canonical_products"
+      ),
+      db.execute(
+        `SELECT sl.store, sl.external_id, ph.price, ph.original_price
+         FROM store_listings sl
+         LEFT JOIN price_history ph
+           ON ph.id = (SELECT MAX(id) FROM price_history WHERE listing_id = sl.id)`
+      ),
+    ]);
+
+    const byKey = new Map<string, CanonicalMem>();
+    const byCatBrand = new Map<string, CanonicalMem[]>();
+
+    for (const row of canonRes.rows) {
+      const mem: CanonicalMem = {
+        id: Number(row.id),
+        key: String(row.canonical_key),
+        ean: row.ean ? String(row.ean) : null,
+        brand: String(row.brand),
+        category: row.category as CategoryId,
+        title: String(row.title),
+        modelCode: row.model_code ? String(row.model_code) : null,
+        specsJson: row.specs_json ? String(row.specs_json) : "{}",
+        specs: parseSpecsSafe(row.specs_json ? String(row.specs_json) : null),
+        imageUrl: row.image_url ? String(row.image_url) : null,
+      };
+      byKey.set(mem.key, mem);
+      const cb = `${mem.category}|${mem.brand}`;
+      const list = byCatBrand.get(cb);
+      if (list) list.push(mem);
+      else byCatBrand.set(cb, [mem]);
+    }
+
+    const prevPriceMap = new Map<string, { price: number; originalPrice: number }>();
+    for (const row of lastPriceRes.rows) {
+      if (row.price !== null && row.price !== undefined) {
+        prevPriceMap.set(`${row.store}|${row.external_id}`, {
+          price: Number(row.price),
+          originalPrice: Number(row.original_price ?? row.price),
+        });
+      }
+    }
+
+    const canonicalUpserts = new Map<string, CanonicalMem>();
+    const resolvedItems: Array<{
+      item: RawIngestedProduct;
+      norm: ReturnType<typeof normalizeProduct>;
+      canonicalKey: string;
+    }> = [];
+
     for (const item of allItems) {
       const norm = normalizeProduct(item);
-      const canonicalId = await resolveCanonicalId(tx, {
-        category: item.category,
-        brand: norm.brand,
-        title: item.title,
-        externalId: item.externalId,
-        ean: norm.ean,
-        canonicalKey: norm.canonicalKey,
-        fallbackKey: norm.fallbackKey,
-        modelCode: norm.modelCode,
-        specsJson: norm.specsJson,
-        imageUrl: item.imageUrl,
-        now,
-      });
-      if (canonicalId === null) continue;
+      const specs = parseSpecsSafe(norm.specsJson);
+      const cb = `${item.category}|${norm.brand}`;
+      const pool = byCatBrand.get(cb) ?? [];
+      let chosen: CanonicalMem | null = null;
 
-      await tx.execute({
+      if (norm.ean) {
+        const existing = byKey.get(norm.canonicalKey);
+        if (existing) {
+          const sameIdentity =
+            existing.category === item.category &&
+            existing.brand === norm.brand &&
+            (existing.ean === norm.ean ||
+              areProductsCompatible(
+                item.category,
+                norm.brand,
+                item.title,
+                specs,
+                existing.title,
+                existing.specs
+              ).compatible);
+          if (sameIdentity) {
+            // Enrich canonical specs when an EAN-matched official store adds missing RAM/storage
+            const mergedSpecs = { ...existing.specs, ...specs };
+            if (JSON.stringify(mergedSpecs) !== JSON.stringify(existing.specs)) {
+              existing.specs = mergedSpecs;
+              existing.specsJson = JSON.stringify(mergedSpecs);
+              canonicalUpserts.set(existing.key, existing);
+            }
+            chosen = existing;
+          }
+        } else {
+          chosen = {
+            id: null,
+            key: norm.canonicalKey,
+            ean: norm.ean,
+            brand: norm.brand,
+            category: item.category,
+            title: item.title,
+            modelCode: norm.modelCode,
+            specsJson: norm.specsJson,
+            specs,
+            imageUrl: item.imageUrl ?? null,
+          };
+          byKey.set(chosen.key, chosen);
+          pool.push(chosen);
+          byCatBrand.set(cb, pool);
+          canonicalUpserts.set(chosen.key, chosen);
+        }
+      }
+
+      if (!chosen && norm.brand !== "Otras" && norm.brand !== "Genérica") {
+        let bestScore = 0;
+        for (const cand of pool) {
+          const m = areProductsCompatible(
+            item.category,
+            norm.brand,
+            item.title,
+            specs,
+            cand.title,
+            cand.specs
+          );
+          if (m.compatible && m.score > bestScore) {
+            bestScore = m.score;
+            chosen = cand;
+          }
+        }
+      }
+
+      if (!chosen) {
+        let keyToUse = norm.fallbackKey;
+        const conflict = byKey.get(keyToUse);
+        if (
+          conflict &&
+          !areProductsCompatible(
+            item.category,
+            norm.brand,
+            item.title,
+            specs,
+            conflict.title,
+            conflict.specs
+          ).compatible
+        ) {
+          keyToUse = `${norm.fallbackKey}|id:${item.externalId}`;
+        }
+
+        chosen = byKey.get(keyToUse) ?? {
+          id: null,
+          key: keyToUse,
+          ean: norm.ean,
+          brand: norm.brand,
+          category: item.category,
+          title: item.title,
+          modelCode: norm.modelCode,
+          specsJson: norm.specsJson,
+          specs,
+          imageUrl: item.imageUrl ?? null,
+        };
+        if (!byKey.has(keyToUse)) {
+          byKey.set(keyToUse, chosen);
+          pool.push(chosen);
+          byCatBrand.set(cb, pool);
+          canonicalUpserts.set(chosen.key, chosen);
+        }
+      }
+
+      resolvedItems.push({ item, norm, canonicalKey: chosen.key });
+    }
+
+    if (canonicalUpserts.size > 0) {
+      await runBatchedWrites(
+        db,
+        [...canonicalUpserts.values()].map((c) => ({
+          sql: UPSERT_CANONICAL_SQL,
+          args: [
+            c.key,
+            c.ean,
+            c.brand,
+            c.category,
+            c.title,
+            c.modelCode,
+            c.specsJson,
+            c.imageUrl,
+            now,
+          ],
+        }))
+      );
+    }
+
+    const canonIdsRes = await db.execute(
+      "SELECT id, canonical_key FROM canonical_products"
+    );
+    const keyToId = new Map<string, number>();
+    for (const r of canonIdsRes.rows) {
+      keyToId.set(String(r.canonical_key), Number(r.id));
+    }
+
+    const listingStmts: InStatement[] = [];
+    const historyCandidates: RawIngestedProduct[] = [];
+
+    for (const { item, norm, canonicalKey } of resolvedItems) {
+      const canonicalId = keyToId.get(canonicalKey);
+      if (!canonicalId) continue;
+
+      listingStmts.push({
         sql: UPSERT_LISTING_SQL,
         args: [
           canonicalId,
@@ -162,28 +381,37 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncSummary> {
           item.inStock ? 1 : 0,
           item.isBestSeller ? 1 : 0,
           item.bestSellerRank ?? null,
+          norm.specsJson,
           now,
         ],
       });
 
-      const lRes = await tx.execute({
-        sql: GET_LISTING_ID_SQL,
-        args: [item.store, item.externalId],
-      });
-      const lRow = lRes.rows[0] as unknown as { id: number } | undefined;
-      if (!lRow) continue;
-      const listingId = Number(lRow.id);
+      const prev = prevPriceMap.get(`${item.store}|${item.externalId}`);
+      if (
+        !prev ||
+        prev.price !== item.price ||
+        prev.originalPrice !== item.originalPrice
+      ) {
+        historyCandidates.push(item);
+      }
+    }
 
-      const prevRes = await tx.execute({
-        sql: GET_LAST_HISTORY_SQL,
-        args: [listingId],
-      });
-      const prev = prevRes.rows[0] as unknown as
-        | { price: number; original_price: number }
-        | undefined;
+    await runBatchedWrites(db, listingStmts);
 
-      if (!prev || Number(prev.price) !== item.price || Number(prev.original_price) !== item.originalPrice) {
-        await tx.execute({
+    if (historyCandidates.length > 0) {
+      const lIdsRes = await db.execute(
+        "SELECT id, store, external_id FROM store_listings"
+      );
+      const listingIdMap = new Map<string, number>();
+      for (const r of lIdsRes.rows) {
+        listingIdMap.set(`${r.store}|${r.external_id}`, Number(r.id));
+      }
+
+      const historyStmts: InStatement[] = [];
+      for (const item of historyCandidates) {
+        const listingId = listingIdMap.get(`${item.store}|${item.externalId}`);
+        if (!listingId) continue;
+        historyStmts.push({
           sql: INSERT_HISTORY_SQL,
           args: [
             listingId,
@@ -194,19 +422,15 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncSummary> {
           ],
         });
       }
+      await runBatchedWrites(db, historyStmts);
     }
-
-    await tx.commit();
   } catch (err) {
-    await tx.rollback();
     const finishedAt = new Date().toISOString();
     await db.execute({
       sql: "UPDATE sync_runs SET finished_at = ?, status = ? WHERE id = ?",
       args: [finishedAt, "failed", runId],
     });
     throw err;
-  } finally {
-    tx.close();
   }
 
   const veracity = await recomputeVeracity(db);

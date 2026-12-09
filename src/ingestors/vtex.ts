@@ -20,9 +20,15 @@ export interface VtexCatalogProduct {
   productReference?: string;
   link?: string;
   linkText?: string;
+  properties?: Array<{
+    name?: string;
+    originalName?: string;
+    values?: string[];
+  }>;
   items?: Array<{
     itemId?: string;
     ean?: string;
+    referenceId?: Array<{ Key?: string; Value?: string }>;
     images?: Array<{ imageUrl?: string }>;
     sellers?: Array<{
       commertialOffer?: {
@@ -32,7 +38,9 @@ export interface VtexCatalogProduct {
         Installments?: VtexInstallment[];
       };
     }>;
+    [key: string]: unknown;
   }>;
+  [key: string]: unknown;
 }
 
 export interface VtexCatalogStoreConfig {
@@ -123,6 +131,78 @@ export function extractBestNoInterestInstallment(
   };
 }
 
+function readVtexSpecValue(
+  prod: VtexCatalogProduct,
+  sku: NonNullable<VtexCatalogProduct["items"]>[number] | undefined,
+  keys: string[]
+): string | null {
+  const lowerKeys = new Set(keys.map((k) => k.toLowerCase()));
+
+  if (sku) {
+    for (const k of keys) {
+      const val = sku[k];
+      if (Array.isArray(val) && val.length > 0 && typeof val[0] === "string") {
+        return val[0].trim();
+      }
+      if (typeof val === "string" && val.trim()) return val.trim();
+    }
+  }
+
+  for (const k of keys) {
+    const val = prod[k];
+    if (Array.isArray(val) && val.length > 0 && typeof val[0] === "string") {
+      return val[0].trim();
+    }
+    if (typeof val === "string" && val.trim()) return val.trim();
+  }
+
+  if (Array.isArray(prod.properties)) {
+    for (const prop of prod.properties) {
+      const propName = (prop.originalName || prop.name || "").trim().toLowerCase();
+      if (lowerKeys.has(propName) && Array.isArray(prop.values) && prop.values[0]) {
+        return prop.values[0].trim();
+      }
+    }
+  }
+
+  return null;
+}
+
+function extractVtexSpecs(
+  prod: VtexCatalogProduct,
+  sku: NonNullable<VtexCatalogProduct["items"]>[number] | undefined
+): RawIngestedProduct["specs"] {
+  let ram = readVtexSpecValue(prod, sku, ["Memoria RAM", "RAM"]);
+  let storage = readVtexSpecValue(prod, sku, [
+    "Almacenamiento",
+    "Almacenamiento interno",
+    "Memoria interna",
+    "Storage Size",
+    "Capacidad de almacenamiento",
+  ]);
+  const combo = readVtexSpecValue(prod, sku, ["Memoria"]);
+  if (combo) {
+    // Handles Samsung SKU strings like "4GB / 128GB" or "12GB / 256GB"
+    const slashMatch = combo.match(/(\d+\s*(?:GB|TB))\s*\/\s*(\d+\s*(?:GB|TB))/i);
+    if (slashMatch) {
+      if (!ram) ram = slashMatch[1];
+      if (!storage) storage = slashMatch[2];
+    } else if (!storage) {
+      storage = combo;
+    }
+  }
+  const screen = readVtexSpecValue(prod, sku, [
+    "Tamaño de Pantalla",
+    "Tamaño de pantalla",
+    "Tamaño de la pantalla",
+    "Pantalla",
+  ]);
+  const cpu = readVtexSpecValue(prod, sku, ["Procesador"]);
+
+  if (!ram && !storage && !screen && !cpu) return null;
+  return { ram, storage, screen, cpu };
+}
+
 /**
  * Maps a raw VTEX product object into normalized RawIngestedProduct format.
  */
@@ -157,14 +237,26 @@ export function mapVtexProduct(
     productUrl = `${baseUrl}/${prod.linkText}/p`;
   }
 
+  const refId = sku?.referenceId?.find((r) => r.Value?.trim())?.Value?.trim();
+  const prodRef = prod.productReference?.trim();
+  const ean = sku?.ean?.trim() || null;
+  // Prefer non-EAN manufacturer RefId (e.g. "91PBEA0013AR") over numeric EAN duplicates
+  const modelCode =
+    refId && refId !== ean
+      ? refId
+      : prodRef && prodRef !== ean
+        ? prodRef
+        : refId || prodRef || null;
+
   return {
     store,
     externalId,
     title,
     brand: prod.brand?.trim() || defaultBrand || "Genérica",
     category,
-    ean: sku?.ean?.trim() || null,
-    modelCode: prod.productReference?.trim() || null,
+    ean,
+    modelCode,
+    specs: extractVtexSpecs(prod, sku),
     price,
     originalPrice,
     discountPct,

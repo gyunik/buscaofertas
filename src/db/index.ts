@@ -40,6 +40,15 @@ async function initClient(): Promise<Client> {
   await client.execute("PRAGMA foreign_keys = ON;");
   await client.executeMultiple(SCHEMA_SQL);
 
+  // Idempotent migration for existing databases missing store_listings.specs_json
+  const colsRes = await client.execute("PRAGMA table_info(store_listings);");
+  const hasSpecsCol = colsRes.rows.some(
+    (r) => String((r as unknown as { name?: string }).name) === "specs_json"
+  );
+  if (!hasSpecsCol) {
+    await client.execute("ALTER TABLE store_listings ADD COLUMN specs_json TEXT;");
+  }
+
   return client;
 }
 

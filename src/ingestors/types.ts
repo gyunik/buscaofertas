@@ -8,6 +8,12 @@ export interface RawIngestedProduct {
   category: CategoryId;
   ean?: string | null;
   modelCode?: string | null;
+  specs?: {
+    ram?: string | null;
+    storage?: string | null;
+    screen?: string | null;
+    cpu?: string | null;
+  } | null;
   price: number;
   originalPrice: number;
   discountPct: number;
