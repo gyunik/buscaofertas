@@ -356,103 +356,95 @@ export function OfferRadarApp({
 
   return (
     <div className="min-h-screen bg-[#ededed] text-[#333333]">
-      {/* Classic Yellow/Light Header */}
-      <header className="sticky top-0 z-30 border-b border-black/10 bg-[#ffe600] shadow-xs">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:flex-wrap sm:gap-3 sm:px-6 sm:py-3">
-          {/* Logo */}
-          <div className="order-1 flex shrink-0 items-center gap-2.5">
-            <AnimatedFlameLogo />
-            <div className="hidden sm:block">
-              <h1 className="text-base font-bold leading-tight text-[#2d3277]">
-                BuscaOfertas Tech
-              </h1>
-              <p className="text-[11px] font-medium text-[#2d3277]/80">
-                Comparador de descuentos reales AR
-              </p>
+      {/* Charcoal Graphite + Orange Accent Header */}
+      <header className="sticky top-0 z-30 shadow-xs">
+        <div className="border-b-2 border-[#F97316] bg-[#18181B]">
+          <div className="mx-auto flex max-w-7xl items-center justify-between gap-2 px-3 py-2 sm:flex-wrap sm:gap-3 sm:px-6 sm:py-3">
+            {/* Logo */}
+            <div className="order-1 flex shrink-0 items-center gap-2.5">
+              <AnimatedFlameLogo />
+              <div className="hidden sm:block">
+                <h1 className="text-base font-semibold leading-tight text-white">
+                  BuscaOfertas Tech
+                </h1>
+                <p className="text-[11px] font-medium text-[#A1A1AA]">
+                  Comparador de descuentos reales AR
+                </p>
+              </div>
+            </div>
+
+            {/* Central Search Bar (Pill on mobile, rounded-lg on desktop) */}
+            <div className="relative order-2 min-w-0 flex-1 rounded-full bg-white shadow-xs transition focus-within:ring-2 focus-within:ring-orange-500/40 sm:order-3 sm:w-full sm:flex-none sm:rounded-lg md:order-2 md:max-w-xl md:flex-1">
+              <input
+                type="text"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Buscar celulares, notebooks, TVs..."
+                className="w-full rounded-full bg-transparent py-2 pl-4 pr-9 text-sm text-gray-800 placeholder-[#71717A] focus:outline-none sm:rounded-lg sm:py-2.5 sm:pr-10"
+              />
+              {q ? (
+                <button
+                  type="button"
+                  onClick={() => setQ("")}
+                  aria-label="Limpiar búsqueda"
+                  className="absolute right-2.5 top-2 rounded-full p-0.5 text-[#52525B] hover:text-gray-800 sm:top-2.5"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              ) : (
+                <Search className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-[#52525B] sm:top-3" />
+              )}
+            </div>
+
+            {/* Sync & Stats */}
+            <div className="order-3 flex shrink-0 items-center gap-2.5 sm:order-2 md:order-3">
+              <div className="hidden rounded-md border border-white/10 bg-white/[0.08] px-3 py-1.5 text-xs xl:flex xl:items-center xl:gap-2">
+                <span className="text-[#E4E4E7]">
+                  <strong className="font-semibold text-white">{data.stats.totalListings}</strong> productos
+                </span>
+                <span className="text-white/20">|</span>
+                <span className="font-medium text-[#34D399]">
+                  <strong className="font-semibold">{data.stats.verifiedDeals}</strong> verificadas
+                </span>
+              </div>
+
+              <button
+                onClick={handleSync}
+                disabled={syncing}
+                aria-label={syncing ? "Sincronizando" : "Sincronizar ofertas"}
+                className="inline-flex items-center gap-1.5 rounded-full bg-[#2563EB] p-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#1D4ED8] disabled:opacity-60 sm:rounded-lg sm:px-3.5 sm:py-2"
+              >
+                <RefreshCw className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${syncing ? "animate-spin" : ""}`} />
+                <span className="hidden sm:inline">
+                  {syncing ? "Sincronizando..." : "Sincronizar"}
+                </span>
+              </button>
             </div>
           </div>
 
-          {/* Central Search Bar (Pill on mobile, classic on desktop) */}
-          <div className="relative order-2 min-w-0 flex-1 sm:order-3 sm:w-full sm:flex-none md:order-2 md:max-w-xl md:flex-1">
-            <input
-              type="text"
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Buscar celulares, notebooks, TVs..."
-              className="w-full rounded-full bg-white py-2 pl-4 pr-9 text-sm text-gray-800 shadow-xs placeholder-gray-400 focus:outline-none sm:rounded-sm sm:py-2.5 sm:pr-10"
-            />
-            {q ? (
-              <button
-                type="button"
-                onClick={() => setQ("")}
-                aria-label="Limpiar búsqueda"
-                className="absolute right-2.5 top-2 rounded-full p-0.5 text-gray-400 hover:text-gray-600 sm:top-2.5"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            ) : (
-              <Search className="pointer-events-none absolute right-3 top-2.5 h-4 w-4 text-gray-400 sm:top-3" />
-            )}
-          </div>
-
-          {/* Sync & Stats */}
-          <div className="order-3 flex shrink-0 items-center gap-2.5 sm:order-2 md:order-3">
-            <div className="hidden rounded-md bg-white/70 px-2.5 py-1.5 text-xs text-gray-700 xl:flex xl:items-center xl:gap-2">
-              <span>
-                <strong>{data.stats.totalListings}</strong> productos
-              </span>
-              <span className="text-gray-400">|</span>
-              <span className="text-[#00a650]">
-                <strong>{data.stats.verifiedDeals}</strong> verificadas
-              </span>
+          {/* Desktop/Tablet Category Strip */}
+          <div className="hidden border-t border-white/10 bg-[#18181B] sm:block">
+            <div className="no-scrollbar mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
+              {[
+                { id: "all", label: "Todas las categorías" },
+                ...CATEGORIES,
+              ].map((cat) => (
+                <button
+                  key={cat.id}
+                  onClick={() => {
+                    setCategory(cat.id);
+                    setBrand("all");
+                  }}
+                  className={`shrink-0 rounded-full px-3.5 py-1 text-xs transition ${
+                    category === cat.id
+                      ? "bg-[#F97316] font-semibold text-white hover:bg-[#EA580C]"
+                      : "font-medium text-[#D4D4D8] hover:bg-white/[0.06] hover:text-white"
+                  }`}
+                >
+                  {cat.label}
+                </button>
+              ))}
             </div>
-
-            <button
-              onClick={handleSync}
-              disabled={syncing}
-              aria-label={syncing ? "Sincronizando" : "Sincronizar ofertas"}
-              className="inline-flex items-center gap-1.5 rounded-full bg-[#3483fa] p-2 text-xs font-semibold text-white shadow-xs transition hover:bg-[#2968c8] disabled:opacity-60 sm:rounded-md sm:px-3.5 sm:py-2"
-            >
-              <RefreshCw className={`h-4 w-4 sm:h-3.5 sm:w-3.5 ${syncing ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">
-                {syncing ? "Sincronizando..." : "Sincronizar"}
-              </span>
-            </button>
-          </div>
-        </div>
-
-        {/* Desktop/Tablet Category Strip */}
-        <div className="hidden border-t border-black/5 bg-[#fff159] sm:block">
-          <div className="no-scrollbar mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto px-4 py-2 sm:px-6">
-            <button
-              onClick={() => {
-                setCategory("all");
-                setBrand("all");
-              }}
-              className={`shrink-0 rounded-full px-3.5 py-1 text-xs font-medium transition ${
-                category === "all"
-                  ? "bg-[#2d3277] text-white"
-                  : "text-gray-800 hover:bg-black/5"
-              }`}
-            >
-              Todas las categorías
-            </button>
-            {CATEGORIES.map((cat) => (
-              <button
-                key={cat.id}
-                onClick={() => {
-                  setCategory(cat.id);
-                  setBrand("all");
-                }}
-                className={`shrink-0 rounded-full px-3.5 py-1 text-xs font-medium transition ${
-                  category === cat.id
-                    ? "bg-[#2d3277] text-white"
-                    : "text-gray-800 hover:bg-black/5"
-                }`}
-              >
-                {cat.label}
-              </button>
-            ))}
           </div>
         </div>
 

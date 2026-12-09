@@ -3,6 +3,12 @@
 :root {
   --background: #ededed;
   --foreground: #333333;
+  --header-bg: #18181B;
+  --header-accent-orange: #F97316;
+  --header-text-main: #FFFFFF;
+  --header-text-sub: #A1A1AA;
+  --header-nav-inactive: #D4D4D8;
+  --header-pill-active-bg: #F97316;
 }
 
 @theme inline {
