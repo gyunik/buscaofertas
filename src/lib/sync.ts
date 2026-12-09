@@ -5,7 +5,7 @@ import { ingestOnCity } from "@/ingestors/oncity";
 import { ingestVtexCatalogStore, VTEX_CATALOG_STORES } from "@/ingestors/vtex";
 import type { IngestResult, RawIngestedProduct } from "@/ingestors/types";
 import type { CategoryId, StoreId } from "./constants";
-import { findExistingCanonicalId, normalizeProduct } from "./matcher";
+import { normalizeProduct, resolveCanonicalId } from "./matcher";
 import { recomputeVeracity } from "./veracity";
 
 export interface SyncOptions {
@@ -28,19 +28,6 @@ export interface SyncSummary {
   };
   warnings: string[];
 }
-
-const UPSERT_CANONICAL_SQL = `
-  INSERT INTO canonical_products (canonical_key, ean, brand, category, title, model_code, specs_json, image_url, updated_at)
-  VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-  ON CONFLICT(canonical_key) DO UPDATE SET
-    ean = COALESCE(canonical_products.ean, excluded.ean),
-    model_code = COALESCE(canonical_products.model_code, excluded.model_code),
-    image_url = COALESCE(canonical_products.image_url, excluded.image_url),
-    updated_at = excluded.updated_at
-`;
-
-const GET_CANONICAL_ID_SQL =
-  "SELECT id FROM canonical_products WHERE canonical_key = ?";
 
 const UPSERT_LISTING_SQL = `
   INSERT INTO store_listings (
@@ -132,47 +119,27 @@ export async function runSync(options: SyncOptions = {}): Promise<SyncSummary> {
   }
 
   const now = new Date().toISOString();
+  // Process EAN-bearing items before fuzzy-only items so canonical products are anchored by EAN first
+  allItems.sort((a, b) => (a.ean ? 0 : 1) - (b.ean ? 0 : 1));
   const tx = await db.transaction("write");
 
   try {
     for (const item of allItems) {
       const norm = normalizeProduct(item);
-      let canonicalId: number | null = null;
-
-      if (!norm.ean) {
-        canonicalId = await findExistingCanonicalId(
-          tx,
-          item.category,
-          norm.brand,
-          item.title,
-          norm.specsJson
-        );
-      }
-
-      if (canonicalId === null) {
-        await tx.execute({
-          sql: UPSERT_CANONICAL_SQL,
-          args: [
-            norm.canonicalKey,
-            norm.ean,
-            norm.brand,
-            item.category,
-            item.title,
-            norm.modelCode,
-            norm.specsJson,
-            item.imageUrl ?? null,
-            now,
-          ],
-        });
-
-        const cRes = await tx.execute({
-          sql: GET_CANONICAL_ID_SQL,
-          args: [norm.canonicalKey],
-        });
-        const cRow = cRes.rows[0] as unknown as { id: number } | undefined;
-        if (!cRow) continue;
-        canonicalId = Number(cRow.id);
-      }
+      const canonicalId = await resolveCanonicalId(tx, {
+        category: item.category,
+        brand: norm.brand,
+        title: item.title,
+        externalId: item.externalId,
+        ean: norm.ean,
+        canonicalKey: norm.canonicalKey,
+        fallbackKey: norm.fallbackKey,
+        modelCode: norm.modelCode,
+        specsJson: norm.specsJson,
+        imageUrl: item.imageUrl,
+        now,
+      });
+      if (canonicalId === null) continue;
 
       await tx.execute({
         sql: UPSERT_LISTING_SQL,
