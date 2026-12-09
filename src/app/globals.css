@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #ededed;
+  --foreground: #333333;
 }
 
 @theme inline {
@@ -12,15 +12,107 @@
   --font-mono: var(--font-geist-mono);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
-}
-
 body {
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: var(--font-sans), system-ui, -apple-system, sans-serif;
+}
+
+@keyframes flame-boil-outer {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1) skewX(0deg);
+  }
+  25% {
+    transform: scaleY(1.07) scaleX(0.96) skewX(-2.5deg);
+  }
+  50% {
+    transform: scaleY(0.95) scaleX(1.04) skewX(2deg);
+  }
+  75% {
+    transform: scaleY(1.05) scaleX(0.98) skewX(-1.5deg);
+  }
+}
+
+@keyframes flame-boil-mid {
+  0%, 100% {
+    transform: scaleY(1) scaleX(1) skewX(0deg);
+  }
+  30% {
+    transform: scaleY(0.94) scaleX(1.05) skewX(3deg);
+  }
+  65% {
+    transform: scaleY(1.08) scaleX(0.95) skewX(-3deg);
+  }
+}
+
+@keyframes flame-core-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.95;
+  }
+  50% {
+    transform: scale(1.08, 1.12);
+    opacity: 1;
+  }
+}
+
+@keyframes ember-rise {
+  0% {
+    transform: translateY(0px) scale(1);
+    opacity: 0;
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-16px) scale(0.4);
+    opacity: 0;
+  }
+}
+
+.animate-flame-outer {
+  transform-origin: 50% 82%;
+  animation: flame-boil-outer 1.15s ease-in-out infinite;
+}
+
+.animate-flame-mid {
+  transform-origin: 50% 82%;
+  animation: flame-boil-mid 0.85s ease-in-out infinite;
+}
+
+.animate-flame-core {
+  transform-origin: 50% 78%;
+  animation: flame-core-pulse 0.7s ease-in-out infinite;
+}
+
+.animate-ember-1 {
+  animation: ember-rise 1.4s ease-out infinite;
+}
+
+.animate-ember-2 {
+  animation: ember-rise 1.8s ease-out 0.5s infinite;
+}
+
+.animate-ember-3 {
+  animation: ember-rise 1.5s ease-out 0.9s infinite;
+}
+
+@keyframes lens-search {
+  0%, 100% {
+    transform: translate(0px, 0px) rotate(0deg);
+  }
+  25% {
+    transform: translate(-2.2px, -1.6px) rotate(-4deg);
+  }
+  50% {
+    transform: translate(2.2px, -1.2px) rotate(3deg);
+  }
+  75% {
+    transform: translate(1.4px, 1.8px) rotate(2deg);
+  }
+}
+
+.animate-lens-search {
+  transform-origin: 36px 38px;
+  animation: lens-search 3.4s ease-in-out infinite;
 }
