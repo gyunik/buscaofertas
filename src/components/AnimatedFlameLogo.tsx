@@ -6,12 +6,12 @@
 export function AnimatedFlameLogo() {
   return (
     <div
-      className="relative flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#2d3277] shadow-sm ring-1 ring-black/15"
+      className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#2d3277] shadow-sm ring-1 ring-black/15 sm:h-12 sm:w-12"
       aria-label="BuscaOfertas Tech"
     >
       <svg
         viewBox="0 0 64 64"
-        className="h-11 w-11"
+        className="h-8 w-8 sm:h-11 sm:w-11"
         fill="none"
         xmlns="http://www.w3.org/2000/svg"
       >

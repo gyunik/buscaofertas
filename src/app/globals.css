@@ -116,3 +116,12 @@ body {
   transform-origin: 36px 38px;
   animation: lens-search 3.4s ease-in-out infinite;
 }
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}

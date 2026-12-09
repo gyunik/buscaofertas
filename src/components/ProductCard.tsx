@@ -31,23 +31,23 @@ export function ProductCard({ item }: { item: ProductListingDTO }) {
   const refStoreMeta = item.referenceStore ? STORE_MAP[item.referenceStore] : null;
 
   return (
-    <article className="group flex flex-col justify-between overflow-hidden rounded-lg border border-black/10 bg-white shadow-xs transition hover:shadow-md">
+    <article className="group flex flex-col justify-between overflow-hidden rounded-md border border-black/10 bg-white shadow-xs transition hover:shadow-md sm:rounded-lg">
       <div>
-        {/* Large Image Area */}
-        <div className="relative flex h-64 w-full items-center justify-center border-b border-gray-100 bg-white p-5">
+        {/* Image Area */}
+        <div className="relative flex h-40 w-full items-center justify-center border-b border-gray-100 bg-white p-2.5 sm:h-64 sm:p-5">
           {/* Top-left Store Badge */}
           <span
-            className={`absolute left-3 top-3 z-10 inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-semibold ${
+            className={`absolute left-1.5 top-1.5 z-10 inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold sm:left-3 sm:top-3 sm:rounded-md sm:px-2 sm:text-[11px] ${
               STORE_BADGE_STYLES[item.store] ?? "bg-gray-100 text-gray-700 border-gray-200"
             }`}
           >
             {storeMeta?.label ?? item.store}
           </span>
 
-          {/* Top-right Best Seller Badge */}
+          {/* Best Seller Badge (bottom-left on mobile like MeLi, top-right on desktop) */}
           {item.isBestSeller && (
-            <span className="absolute right-3 top-3 z-10 inline-flex items-center gap-1 rounded-md bg-[#ff7733] px-2 py-0.5 text-[11px] font-bold text-white shadow-xs">
-              <Award className="h-3 w-3" />
+            <span className="absolute bottom-1.5 left-1.5 z-10 inline-flex items-center gap-1 rounded bg-[#ff7733] px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white shadow-xs sm:bottom-auto sm:left-auto sm:right-3 sm:top-3 sm:rounded-md sm:px-2 sm:text-[11px]">
+              <Award className="h-2.5 w-2.5 sm:h-3 sm:w-3" />
               {item.bestSellerRank ? `TOP #${item.bestSellerRank}` : "MÁS VENDIDO"}
             </span>
           )}
@@ -61,23 +61,23 @@ export function ProductCard({ item }: { item: ProductListingDTO }) {
               loading="lazy"
             />
           ) : (
-            <Tag className="h-12 w-12 text-gray-300" />
+            <Tag className="h-10 w-10 text-gray-300 sm:h-12 sm:w-12" />
           )}
         </div>
 
         {/* Content */}
-        <div className="p-4 pb-3">
+        <div className="p-2.5 pb-1.5 sm:p-4 sm:pb-3">
           {/* Brand & Category */}
-          <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11px] text-gray-500">
+          <div className="mb-0.5 flex flex-wrap items-center gap-1 text-[10px] text-gray-500 sm:mb-1 sm:gap-1.5 sm:text-[11px]">
             <span className="font-semibold uppercase tracking-wide text-gray-600">
               {item.brand}
             </span>
-            <span>•</span>
-            <span>{categoryMeta?.label ?? item.category}</span>
+            <span className="hidden sm:inline">•</span>
+            <span className="hidden sm:inline">{categoryMeta?.label ?? item.category}</span>
             {item.ean && (
               <>
-                <span>•</span>
-                <span className="font-mono text-[10px] text-gray-400">
+                <span className="hidden sm:inline">•</span>
+                <span className="hidden font-mono text-[10px] text-gray-400 sm:inline">
                   EAN {item.ean}
                 </span>
               </>
@@ -85,29 +85,29 @@ export function ProductCard({ item }: { item: ProductListingDTO }) {
           </div>
 
           {/* Title */}
-          <h3 className="mb-3 line-clamp-2 min-h-[2.6rem] text-[15px] font-normal leading-snug text-gray-800">
+          <h3 className="mb-1.5 line-clamp-2 min-h-[2rem] text-xs font-normal leading-snug text-gray-800 sm:mb-3 sm:min-h-[2.6rem] sm:text-[15px]">
             {item.title}
           </h3>
 
           {/* Pricing Block (Mercado Libre style) */}
-          <div className="mb-2">
+          <div className="mb-1 sm:mb-2">
             {item.discountPct > 0 && item.originalPrice > item.price && (
-              <div className="text-xs text-gray-400 line-through">
+              <div className="text-[11px] text-gray-400 line-through sm:text-xs">
                 {formatArs(item.originalPrice)}
               </div>
             )}
-            <div className="flex flex-wrap items-baseline gap-2">
-              <span className="text-2xl font-normal tracking-tight text-gray-900">
+            <div className="flex flex-wrap items-center gap-1.5 sm:items-baseline sm:gap-2">
+              <span className="text-lg font-normal tracking-tight text-gray-900 sm:text-2xl">
                 {formatArs(item.price)}
               </span>
               {item.discountPct > 0 && (
-                <span className="text-sm font-semibold text-[#00a650]">
+                <span className="rounded bg-[#00a650] px-1 py-0.5 text-[10px] font-bold leading-none text-white sm:bg-transparent sm:p-0 sm:text-sm sm:font-semibold sm:text-[#00a650]">
                   {item.discountPct}% OFF
                 </span>
               )}
             </div>
             {item.installmentsText && (
-              <div className="mt-1 text-[13px] font-medium text-[#00a650]">
+              <div className="mt-0.5 line-clamp-2 text-[11px] font-medium leading-tight text-[#00a650] sm:mt-1 sm:text-[13px]">
                 {item.installmentsText}
               </div>
             )}
@@ -116,97 +116,138 @@ export function ProductCard({ item }: { item: ProductListingDTO }) {
       </div>
 
       {/* Veracity & CTA Footer */}
-      <div className="space-y-2.5 px-4 pb-4">
-        {item.veracityStatus === "verified_deal" && refStoreMeta && item.referencePrice ? (
-          <div className="rounded-md border border-emerald-200 bg-emerald-50 p-2.5 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-emerald-800">
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#00a650]" />
-              <span>
-                Oferta verificada ({item.veracityDiffPct}% menos que {refStoreMeta.label})
+      <div className="space-y-1.5 px-2.5 pb-2.5 sm:space-y-2.5 sm:px-4 sm:pb-4">
+        {/* Mobile Compact Veracity Tag (MeLi shipping/promo pill style) */}
+        <div className="sm:hidden">
+          {item.veracityStatus === "verified_deal" && refStoreMeta && item.referencePrice ? (
+            <span className="inline-flex max-w-full items-center gap-1 truncate rounded bg-emerald-50 px-1.5 py-0.5 text-[10px] font-semibold text-[#00a650]">
+              <CheckCircle2 className="h-3 w-3 shrink-0" />
+              <span className="truncate">
+                -{item.veracityDiffPct}% vs {refStoreMeta.label}
               </span>
-            </div>
-            {item.referenceUrl && (
-              <a
-                href={item.referenceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 underline hover:text-emerald-950"
-              >
-                Comparar en {refStoreMeta.label}: {formatArs(item.referencePrice)}
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-          </div>
-        ) : item.veracityStatus === "market_price" && refStoreMeta && item.referencePrice ? (
-          <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs">
-            <div className="flex items-center gap-1.5 font-semibold text-amber-800">
-              <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
-              <span>
+            </span>
+          ) : item.veracityStatus === "market_price" && refStoreMeta && item.referencePrice ? (
+            <span className="inline-flex max-w-full items-center gap-1 truncate rounded bg-amber-50 px-1.5 py-0.5 text-[10px] font-semibold text-amber-700">
+              <AlertTriangle className="h-3 w-3 shrink-0" />
+              <span className="truncate">
                 {(item.veracityDiffPct ?? 0) <= -5
-                  ? `Más caro que en ${refStoreMeta.label} (${formatArs(item.referencePrice)})`
-                  : `Precio similar en ${refStoreMeta.label} (${formatArs(item.referencePrice)})`}
+                  ? `Más caro vs ${refStoreMeta.label}`
+                  : `Similar en ${refStoreMeta.label}`}
               </span>
+            </span>
+          ) : item.veracityStatus === "shared_promo" && refStoreMeta && item.referencePrice ? (
+            <span className="inline-flex max-w-full items-center gap-1 truncate rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600">
+              <GitCompareArrows className="h-3 w-3 shrink-0" />
+              <span className="truncate">Igual en {refStoreMeta.label}</span>
+            </span>
+          ) : item.referenceUrl && refStoreMeta && item.referencePrice ? (
+            <span className="inline-flex max-w-full items-center gap-1 truncate rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-600">
+              <GitCompareArrows className="h-3 w-3 shrink-0" />
+              <span className="truncate">
+                {refStoreMeta.label}: {formatArs(item.referencePrice)}
+              </span>
+            </span>
+          ) : (
+            <span className="inline-flex items-center gap-1 text-[10px] text-gray-400">
+              <HelpCircle className="h-3 w-3 shrink-0" />
+              Sin par directo aún
+            </span>
+          )}
+        </div>
+
+        {/* Desktop Full Veracity Box */}
+        <div className="hidden sm:block">
+          {item.veracityStatus === "verified_deal" && refStoreMeta && item.referencePrice ? (
+            <div className="rounded-md border border-emerald-200 bg-emerald-50 p-2.5 text-xs">
+              <div className="flex items-center gap-1.5 font-semibold text-emerald-800">
+                <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[#00a650]" />
+                <span>
+                  Oferta verificada ({item.veracityDiffPct}% menos que {refStoreMeta.label})
+                </span>
+              </div>
+              {item.referenceUrl && (
+                <a
+                  href={item.referenceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-emerald-700 underline hover:text-emerald-950"
+                >
+                  Comparar en {refStoreMeta.label}: {formatArs(item.referencePrice)}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
             </div>
-            {item.referenceUrl && (
+          ) : item.veracityStatus === "market_price" && refStoreMeta && item.referencePrice ? (
+            <div className="rounded-md border border-amber-200 bg-amber-50 p-2.5 text-xs">
+              <div className="flex items-center gap-1.5 font-semibold text-amber-800">
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-amber-600" />
+                <span>
+                  {(item.veracityDiffPct ?? 0) <= -5
+                    ? `Más caro que en ${refStoreMeta.label} (${formatArs(item.referencePrice)})`
+                    : `Precio similar en ${refStoreMeta.label} (${formatArs(item.referencePrice)})`}
+                </span>
+              </div>
+              {item.referenceUrl && (
+                <a
+                  href={item.referenceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 underline hover:text-amber-950"
+                >
+                  Ver en {refStoreMeta.label}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+          ) : item.veracityStatus === "shared_promo" && refStoreMeta && item.referencePrice ? (
+            <div className="rounded-md border border-gray-200 bg-gray-50 p-2.5 text-xs text-gray-700">
+              <div className="flex items-center gap-1.5 font-medium">
+                <GitCompareArrows className="h-3.5 w-3.5 shrink-0 text-gray-500" />
+                <span>Mismo precio en {refStoreMeta.label}</span>
+              </div>
+              {item.referenceUrl && (
+                <a
+                  href={item.referenceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-1 inline-flex items-center gap-1 text-[11px] text-gray-600 underline hover:text-gray-900"
+                >
+                  Ver en {refStoreMeta.label}: {formatArs(item.referencePrice)}
+                  <ExternalLink className="h-3 w-3" />
+                </a>
+              )}
+            </div>
+          ) : item.referenceUrl && refStoreMeta && item.referencePrice ? (
+            <div className="rounded-md border border-gray-200 bg-gray-50 p-2.5 text-xs text-gray-700">
               <a
                 href={item.referenceUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="mt-1 inline-flex items-center gap-1 text-[11px] font-medium text-amber-700 underline hover:text-amber-950"
+                className="inline-flex items-center gap-1.5 hover:text-gray-950"
               >
-                Ver en {refStoreMeta.label}
+                <GitCompareArrows className="h-3.5 w-3.5 text-gray-500" />
+                <span>
+                  En {refStoreMeta.label}: {formatArs(item.referencePrice)}
+                </span>
                 <ExternalLink className="h-3 w-3" />
               </a>
-            )}
-          </div>
-        ) : item.veracityStatus === "shared_promo" && refStoreMeta && item.referencePrice ? (
-          <div className="rounded-md border border-gray-200 bg-gray-50 p-2.5 text-xs text-gray-700">
-            <div className="flex items-center gap-1.5 font-medium">
-              <GitCompareArrows className="h-3.5 w-3.5 shrink-0 text-gray-500" />
-              <span>Mismo precio en {refStoreMeta.label}</span>
             </div>
-            {item.referenceUrl && (
-              <a
-                href={item.referenceUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="mt-1 inline-flex items-center gap-1 text-[11px] text-gray-600 underline hover:text-gray-900"
-              >
-                Ver en {refStoreMeta.label}: {formatArs(item.referencePrice)}
-                <ExternalLink className="h-3 w-3" />
-              </a>
-            )}
-          </div>
-        ) : item.referenceUrl && refStoreMeta && item.referencePrice ? (
-          <div className="rounded-md border border-gray-200 bg-gray-50 p-2.5 text-xs text-gray-700">
-            <a
-              href={item.referenceUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex items-center gap-1.5 hover:text-gray-950"
-            >
-              <GitCompareArrows className="h-3.5 w-3.5 text-gray-500" />
-              <span>
-                En {refStoreMeta.label}: {formatArs(item.referencePrice)}
-              </span>
-              <ExternalLink className="h-3 w-3" />
-            </a>
-          </div>
-        ) : (
-          <div className="flex items-center gap-1.5 text-[11px] text-gray-400">
-            <HelpCircle className="h-3.5 w-3.5" />
-            <span>Sin par directo en otras tiendas aún</span>
-          </div>
-        )}
+          ) : (
+            <div className="flex items-center gap-1.5 text-[11px] text-gray-400">
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>Sin par directo en otras tiendas aún</span>
+            </div>
+          )}
+        </div>
 
         <a
           href={item.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="flex w-full items-center justify-center gap-2 rounded-md bg-[#3483fa] px-3 py-2.5 text-xs font-semibold text-white transition hover:bg-[#2968c8]"
+          className="flex w-full items-center justify-center gap-1.5 rounded-md bg-[#3483fa] px-2 py-1.5 text-[11px] font-semibold text-white transition hover:bg-[#2968c8] sm:gap-2 sm:px-3 sm:py-2.5 sm:text-xs"
         >
           Ver en {storeMeta?.label ?? item.store}
-          <ExternalLink className="h-3.5 w-3.5" />
+          <ExternalLink className="h-3 w-3 sm:h-3.5 sm:w-3.5" />
         </a>
       </div>
     </article>
